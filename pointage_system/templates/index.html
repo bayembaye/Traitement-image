@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Pointage — Reconnaissance Faciale{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4">
+  <div class="row g-4">
+
+    <!-- ── Flux caméra ── -->
+    <div class="col-xl-8">
+      <div class="card glass-card h-100">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">
+            <i class="fas fa-camera me-2 text-info"></i>Flux Caméra — Détection en Temps Réel
+          </span>
+          <span class="badge badge-live">
+            <span class="live-dot"></span>EN DIRECT
+          </span>
+        </div>
+        <div class="card-body p-0 position-relative">
+          <img id="cam-feed" src="/video/attendance"
+               class="w-100 cam-img" alt="Flux caméra">
+        </div>
+        <div class="card-footer text-muted small">
+          <i class="fas fa-hand-paper me-2 text-warning"></i>
+          Levez la main pour confirmer votre présence
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Panneau droite ── -->
+    <div class="col-xl-4 d-flex flex-column gap-4">
+
+      <!-- Présences du jour -->
+      <div class="card glass-card flex-fill">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">
+            <i class="fas fa-calendar-check me-2 text-success"></i>Présences du Jour
+          </span>
+          <span class="badge bg-success" id="count-badge">0</span>
+        </div>
+        <div class="card-body p-0">
+          <div id="attendance-list" class="attendance-list">
+            <div class="text-center py-5 text-muted">
+              <i class="fas fa-spinner fa-spin fa-2x mb-3 d-block"></i>
+              Chargement...
+            </div>
+          </div>
+        </div>
+        <div class="card-footer d-flex justify-content-between small text-muted">
+          <span>Mis à jour: <span id="last-update">—</span></span>
+          <span><i class="fas fa-sync-alt me-1"></i>Auto</span>
+        </div>
+      </div>
+
+      <!-- Instructions -->
+      <div class="card glass-card">
+        <div class="card-header">
+          <span class="fw-semibold">
+            <i class="fas fa-info-circle me-2 text-info"></i>Comment pointer
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="step-item">
+            <span class="step-num">1</span>
+            Positionnez-vous devant la caméra
+          </div>
+          <div class="step-item">
+            <span class="step-num">2</span>
+            Attendez la détection de votre visage
+          </div>
+          <div class="step-item highlight">
+            <span class="step-num" style="background:#f39c12">3</span>
+            <strong>Levez la main</strong> au-dessus de l'épaule
+          </div>
+          <div class="step-item success">
+            <span class="step-num" style="background:#2ecc71">✓</span>
+            Présence enregistrée automatiquement !
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div><!-- row -->
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function refreshAttendance() {
+  fetch('/api/attendance')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('count-badge').textContent = data.length;
+      document.getElementById('last-update').textContent =
+        new Date().toLocaleTimeString('fr-FR');
+
+      const list = document.getElementById('attendance-list');
+      if (data.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-5 text-muted">
+            <i class="fas fa-user-clock fa-2x mb-3 d-block"></i>
+            Aucune présence enregistrée aujourd'hui
+          </div>`;
+        return;
+      }
+      list.innerHTML = data.map(item => `
+        <div class="att-row">
+          <div>
+            <i class="fas fa-user-check text-success me-2"></i>
+            <strong>${item.name}</strong>
+          </div>
+          <span class="badge bg-success">${item.time}</span>
+        </div>`).join('');
+    });
+}
+
+refreshAttendance();
+setInterval(refreshAttendance, 2000);
+</script>
+{% endblock %}

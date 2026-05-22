@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+{% block title %}Historique des Présences{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4">
+  <div class="row g-4">
+
+    <!-- Tableau -->
+    <div class="col-xl-8">
+      <div class="card glass-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-semibold">
+            <i class="fas fa-table me-2 text-info"></i>Historique Complet des Présences
+          </span>
+          <div class="d-flex gap-2">
+            <input id="search" type="text" class="form-control form-control-sm form-control-dark"
+                   placeholder="Rechercher..." style="width:180px">
+            <button class="btn btn-outline-secondary btn-sm" onclick="exportCSV()">
+              <i class="fas fa-download me-1"></i>CSV
+            </button>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-dark table-hover mb-0" id="records-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th><i class="fas fa-user me-1"></i>Nom</th>
+                  <th><i class="fas fa-calendar me-1"></i>Date</th>
+                  <th><i class="fas fa-clock me-1"></i>Heure</th>
+                </tr>
+              </thead>
+              <tbody id="records-body">
+                <tr><td colspan="4" class="text-center py-4 text-muted">
+                  <i class="fas fa-spinner fa-spin me-2"></i>Chargement...
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-footer d-flex justify-content-between small text-muted">
+          <span>Total: <strong id="rec-count">0</strong> entrées</span>
+          <span id="rec-update">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="col-xl-4 d-flex flex-column gap-4">
+
+      <div class="card glass-card">
+        <div class="card-header fw-semibold">
+          <i class="fas fa-chart-pie me-2 text-warning"></i>Résumé du Jour
+        </div>
+        <div class="card-body">
+          <div class="text-center my-3">
+            <div class="big-count" id="today-count" style="font-size:3rem">0</div>
+            <div class="text-muted">présences aujourd'hui</div>
+          </div>
+          <div id="today-list" class="attendance-list" style="max-height:200px;overflow-y:auto"></div>
+        </div>
+      </div>
+
+      <div class="card glass-card flex-fill">
+        <div class="card-header fw-semibold">
+          <i class="fas fa-calendar-alt me-2 text-info"></i>Présences par Jour
+        </div>
+        <div class="card-body">
+          <canvas id="dayChart" height="200"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+let allData = [];
+
+const ctx = document.getElementById('dayChart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'bar',
+  data: { labels: [], datasets: [{ label: 'Présences', data: [],
+    backgroundColor: 'rgba(0,212,255,0.6)', borderColor: '#00d4ff', borderWidth: 1 }] },
+  options: {
+    animation: false,
+    scales: {
+      y: { beginAtZero: true, ticks: { stepSize: 1, color: '#aaa' }, grid: { color: '#333' } },
+      x: { ticks: { color: '#aaa' }, grid: { display: false } }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+
+function buildChart(data) {
+  const byDay = {};
+  data.forEach(r => { byDay[r.date] = (byDay[r.date] || 0) + 1; });
+  const days = Object.keys(byDay).sort().slice(-14);
+  chart.data.labels = days;
+  chart.data.datasets[0].data = days.map(d => byDay[d]);
+  chart.update();
+}
+
+function loadRecords() {
+  fetch('/api/all_attendance')
+    .then(r => r.json())
+    .then(data => {
+      allData = data;
+      renderTable(data);
+      buildChart(data);
+      document.getElementById('rec-update').textContent =
+        'Mis à jour: ' + new Date().toLocaleTimeString('fr-FR');
+    });
+
+  fetch('/api/attendance')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('today-count').textContent = data.length;
+      const tl = document.getElementById('today-list');
+      tl.innerHTML = data.length === 0
+        ? '<div class="text-center text-muted py-2">Aucune présence</div>'
+        : data.map(r => `
+            <div class="att-row py-1">
+              <span><i class="fas fa-user-check text-success me-2"></i>${r.name}</span>
+              <span class="badge bg-success">${r.time}</span>
+            </div>`).join('');
+    });
+}
+
+function renderTable(data) {
+  const body = document.getElementById('records-body');
+  document.getElementById('rec-count').textContent = data.length;
+  if (data.length === 0) {
+    body.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">Aucune donnée</td></tr>';
+    return;
+  }
+  body.innerHTML = data.map((r, i) => `
+    <tr>
+      <td class="text-muted">${i + 1}</td>
+      <td><i class="fas fa-user text-info me-2"></i>${r.name}</td>
+      <td>${r.date}</td>
+      <td><span class="badge bg-success">${r.time}</span></td>
+    </tr>`).join('');
+}
+
+document.getElementById('search').addEventListener('input', function() {
+  const q = this.value.toLowerCase();
+  renderTable(allData.filter(r =>
+    r.name.toLowerCase().includes(q) || r.date.includes(q)
+  ));
+});
+
+function exportCSV() {
+  const rows = [['Nom','Date','Heure'], ...allData.map(r => [r.name, r.date, r.time])];
+  const csv  = rows.map(r => r.join(';')).join('\n');
+  const a    = document.createElement('a');
+  a.href     = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'presences.csv';
+  a.click();
+}
+
+loadRecords();
+setInterval(loadRecords, 5000);
+</script>
+{% endblock %}

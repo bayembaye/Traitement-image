@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% block title %}Enregistrer une Personne{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:900px">
+  <h4 class="fw-bold mb-4">
+    <i class="fas fa-user-plus me-2 text-success"></i>Enregistrer une Nouvelle Personne
+  </h4>
+
+  <div class="row g-4">
+
+    <!-- Capture webcam -->
+    <div class="col-md-6">
+      <div class="card glass-card h-100">
+        <div class="card-header fw-semibold">
+          <i class="fas fa-camera me-2 text-info"></i>Capture Caméra
+        </div>
+        <div class="card-body text-center">
+          <img id="video" src="/video/raw" class="reg-video mb-3" alt="Flux caméra">
+          <img id="preview" class="reg-video mb-3 d-none" alt="Aperçu">
+          <div class="d-flex gap-2 justify-content-center">
+            <button id="btn-capture" class="btn btn-info btn-sm">
+              <i class="fas fa-camera me-1"></i>Capturer
+            </button>
+            <button id="btn-retake" class="btn btn-secondary btn-sm d-none">
+              <i class="fas fa-redo me-1"></i>Reprendre
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Formulaire -->
+    <div class="col-md-6">
+      <div class="card glass-card h-100">
+        <div class="card-header fw-semibold">
+          <i class="fas fa-id-card me-2 text-warning"></i>Informations
+        </div>
+        <div class="card-body d-flex flex-column justify-content-between">
+          <div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Nom complet</label>
+              <input id="name-input" type="text" class="form-control form-control-dark"
+                     placeholder="Ex: Jean Dupont" autocomplete="off">
+            </div>
+            <div id="msg" class="alert d-none mb-3" role="alert"></div>
+          </div>
+          <button id="btn-register" class="btn btn-success w-100" disabled>
+            <i class="fas fa-save me-2"></i>Enregistrer
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Personnes enregistrées -->
+  <div class="card glass-card mt-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span class="fw-semibold">
+        <i class="fas fa-users me-2 text-info"></i>Personnes Enregistrées
+      </span>
+      <span class="badge bg-secondary" id="persons-count">0</span>
+    </div>
+    <div class="card-body p-0">
+      <div id="persons-list" class="attendance-list"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let capturedImage = null;
+const video    = document.getElementById('video');
+const preview  = document.getElementById('preview');
+const btnCap   = document.getElementById('btn-capture');
+const btnRetake= document.getElementById('btn-retake');
+const btnReg   = document.getElementById('btn-register');
+const nameInp  = document.getElementById('name-input');
+const msg      = document.getElementById('msg');
+
+function updateRegBtn() {
+  btnReg.disabled = !(capturedImage && nameInp.value.trim());
+}
+
+btnCap.addEventListener('click', () => {
+  btnCap.disabled = true;
+  btnCap.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Capture...';
+  fetch('/api/snapshot')
+    .then(r => r.json())
+    .then(d => {
+      if (!d.success) { showMsg(d.error, 'danger'); return; }
+      capturedImage = d.image;
+      preview.src = capturedImage;
+      video.classList.add('d-none');
+      preview.classList.remove('d-none');
+      btnCap.classList.add('d-none');
+      btnRetake.classList.remove('d-none');
+      updateRegBtn();
+    })
+    .finally(() => {
+      btnCap.disabled = false;
+      btnCap.innerHTML = '<i class="fas fa-camera me-1"></i>Capturer';
+    });
+});
+
+btnRetake.addEventListener('click', () => {
+  capturedImage = null;
+  preview.classList.add('d-none');
+  video.classList.remove('d-none');
+  btnRetake.classList.add('d-none');
+  btnCap.classList.remove('d-none');
+  updateRegBtn();
+});
+
+nameInp.addEventListener('input', updateRegBtn);
+
+btnReg.addEventListener('click', () => {
+  btnReg.disabled = true;
+  btnReg.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Enregistrement...';
+
+  fetch('/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: nameInp.value.trim(), image: capturedImage })
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.success) {
+      showMsg(d.message, 'success');
+      nameInp.value = '';
+      capturedImage = null;
+      preview.classList.add('d-none');
+      video.classList.remove('d-none');
+      btnRetake.classList.add('d-none');
+      btnCap.classList.remove('d-none');
+      loadPersons();
+    } else {
+      showMsg(d.error, 'danger');
+    }
+    btnReg.innerHTML = '<i class="fas fa-save me-2"></i>Enregistrer';
+    updateRegBtn();
+  });
+});
+
+function showMsg(text, type) {
+  msg.className = `alert alert-${type}`;
+  msg.textContent = text;
+  msg.classList.remove('d-none');
+  setTimeout(() => msg.classList.add('d-none'), 5000);
+}
+
+function loadPersons() {
+  fetch('/api/persons')
+    .then(r => r.json())
+    .then(data => {
+      document.getElementById('persons-count').textContent = data.length;
+      const list = document.getElementById('persons-list');
+      if (data.length === 0) {
+        list.innerHTML = '<div class="text-center py-4 text-muted">Aucune personne enregistrée</div>';
+        return;
+      }
+      list.innerHTML = data.map(p => `
+        <div class="att-row">
+          <div>
+            <i class="fas fa-user me-2 text-info"></i>
+            <strong>${p.name}</strong>
+            <small class="text-muted ms-2">#${p.id}</small>
+          </div>
+          <button class="btn btn-outline-danger btn-sm"
+                  onclick="deletePerson(${p.id}, '${p.name}')">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>`).join('');
+    });
+}
+
+function deletePerson(id, name) {
+  if (!confirm(`Supprimer ${name} ?`)) return;
+  fetch(`/api/delete_person/${id}`, { method: 'DELETE' })
+    .then(() => loadPersons());
+}
+
+loadPersons();
+</script>
+{% endblock %}

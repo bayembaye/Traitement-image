@@ -1,0 +1,9 @@
+.claude
+install.bat
+env/
+.venv
+CLAUDE.md
+db.py
+attendance.db
+*.pyc
+__pycache__/
